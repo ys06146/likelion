@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
 from passlib.context import CryptContext
-from sqlalchemy import create_engine, Column, Integer, String, Float, ForeignKey, Text, Boolean, inspect, text
+from sqlalchemy import create_engine, Column, Integer, String, Float, ForeignKey, Text, Boolean, inspect, text, func
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker, Session, relationship
 import numpy as np
@@ -143,10 +143,10 @@ async def extract_login_credentials(request: Request):
         email = form.get("username") or form.get("email")
         password = form.get("password")
 
-    if not email or not password:
+    if not isinstance(email, str) or not isinstance(password, str) or not email.strip() or not password:
         raise HTTPException(status_code=400, detail="Email and password are required.")
 
-    return email, password
+    return email.strip().lower(), password
 
 async def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)):
     credentials_exception = HTTPException(
@@ -156,10 +156,10 @@ async def get_current_user(token: str = Depends(oauth2_scheme), db: Session = De
     )
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        email: str = payload.get("sub")
-        if email is None: raise credentials_exception
+        email = payload.get("sub")
+        if not isinstance(email, str) or not email: raise credentials_exception
     except JWTError: raise credentials_exception
-    user = db.query(User).filter(User.email == email).first()
+    user = db.query(User).filter(func.lower(User.email) == email.lower()).first()
     if user is None: raise credentials_exception
     return user
 
@@ -282,10 +282,11 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], all
 # [AUTH] Signup
 @app.post("/auth/signup")
 async def signup(user_in: UserCreate, db: Session = Depends(get_db)):
-    if db.query(User).filter(User.email == user_in.email).first():
+    email = user_in.email.lower()
+    if db.query(User).filter(func.lower(User.email) == email).first():
         raise HTTPException(status_code=400, detail="Email already registered.")
     new_user = User(
-        email=user_in.email,
+        email=email,
         hashed_password=pwd_context.hash(user_in.password),
         full_name=user_in.full_name
     )
@@ -297,7 +298,7 @@ async def signup(user_in: UserCreate, db: Session = Depends(get_db)):
 @app.post("/auth/login", response_model=LoginTokenResponse)
 async def login(request: Request, db: Session = Depends(get_db)):
     email, password = await extract_login_credentials(request)
-    user = db.query(User).filter(User.email == email).first()
+    user = db.query(User).filter(func.lower(User.email) == email.lower()).first()
     if not user or not user.hashed_password or not pwd_context.verify(password, user.hashed_password):
         raise HTTPException(
             status_code=401,
@@ -331,8 +332,9 @@ async def google_auth(request: Request, db: Session = Depends(get_db)):
     email = user_info.get('email')
     if not email or not user_info.get('email_verified', False):
         raise HTTPException(status_code=400, detail="Google email is missing or not verified")
+    email = email.lower()
 
-    user = db.query(User).filter(User.email == email).first()
+    user = db.query(User).filter(func.lower(User.email) == email).first()
     if not user:
         user = User(
             email=email,
@@ -366,8 +368,9 @@ async def google_mobile_login(payload: GoogleMobileLoginRequest, db: Session = D
 
     if not idinfo.get("email_verified", False):
         raise HTTPException(status_code=400, detail="Google email not verified")
+    token_email = token_email.lower()
 
-    user = db.query(User).filter(User.email == token_email).first()
+    user = db.query(User).filter(func.lower(User.email) == token_email).first()
     if not user:
         user = User(
             email=token_email,
