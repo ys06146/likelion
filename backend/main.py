@@ -16,7 +16,7 @@ import numpy as np
 import tensorflow as tf
 from tensorflow import keras
 from PIL import Image, UnidentifiedImageError
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field
 
 from google.oauth2 import id_token as google_id_token
 from google.auth.transport import requests as google_requests
@@ -218,8 +218,8 @@ def preprocess_image(image_bytes):
 # --- 6. Pydantic Schemas ---
 class UserCreate(BaseModel):
     email: EmailStr
-    password: str
-    full_name: str
+    password: str = Field(min_length=8, max_length=72)
+    full_name: str = Field(min_length=1, max_length=100)
 
 class Token(BaseModel):
     access_token: str
