@@ -256,10 +256,10 @@ def user_to_profile_out(user: User) -> UserProfileOut:
 
 
 class UserUpdate(BaseModel):
-    full_name: Optional[str] = None
-    age: Optional[int] = None
-    gender: Optional[str] = None
-    blood_type: Optional[str] = None
+    full_name: Optional[str] = Field(default=None, min_length=1, max_length=100)
+    age: Optional[int] = Field(default=None, ge=0, le=120)
+    gender: Optional[str] = Field(default=None, max_length=50)
+    blood_type: Optional[str] = Field(default=None, max_length=10)
     smoker: Optional[bool] = None
     alcohol: Optional[bool] = None
 
