@@ -484,6 +484,10 @@ async def update_profile(user_update: UserUpdate, current_user: User = Depends(g
         if hasattr(user_update, "model_dump")
         else user_update.dict(exclude_unset=True)
     )
+    if isinstance(raw.get("full_name"), str):
+        raw["full_name"] = raw["full_name"].strip()
+        if not raw["full_name"]:
+            raise HTTPException(status_code=422, detail="Full name cannot be blank.")
     for key, value in raw.items():
         setattr(current_user, key, value)
     db.add(current_user)
