@@ -284,12 +284,17 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], all
 @app.post("/auth/signup")
 async def signup(user_in: UserCreate, db: Session = Depends(get_db)):
     email = user_in.email.lower()
+    full_name = user_in.full_name.strip()
+    if not full_name:
+        raise HTTPException(status_code=422, detail="Full name cannot be blank.")
+    if len(user_in.password.encode("utf-8")) > 72:
+        raise HTTPException(status_code=422, detail="Password is too long.")
     if db.query(User).filter(func.lower(User.email) == email).first():
         raise HTTPException(status_code=400, detail="Email already registered.")
     new_user = User(
         email=email,
         hashed_password=pwd_context.hash(user_in.password),
-        full_name=user_in.full_name
+        full_name=full_name
     )
     db.add(new_user)
     db.commit()
