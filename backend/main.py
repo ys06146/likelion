@@ -149,7 +149,11 @@ async def extract_login_credentials(request: Request):
     return email, password
 
 async def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)):
-    credentials_exception = HTTPException(status_code=401, detail="Could not validate credentials")
+    credentials_exception = HTTPException(
+        status_code=401,
+        detail="Could not validate credentials",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         email: str = payload.get("sub")
@@ -295,7 +299,11 @@ async def login(request: Request, db: Session = Depends(get_db)):
     email, password = await extract_login_credentials(request)
     user = db.query(User).filter(User.email == email).first()
     if not user or not user.hashed_password or not pwd_context.verify(password, user.hashed_password):
-        raise HTTPException(status_code=400, detail="Incorrect email or password.")
+        raise HTTPException(
+            status_code=401,
+            detail="Incorrect email or password.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     db.refresh(user)
     access_token = create_access_token(data={"sub": user.email})
     return LoginTokenResponse(
