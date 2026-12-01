@@ -398,11 +398,11 @@ async def predict_risk(image: UploadFile = File(...), current_user: User = Depen
     x = preprocess_image(contents)
     predictions = model.predict(x, verbose=0)
 
-    if isinstance(predictions, dict):
-        output_key = list(predictions.keys())[0]
-        p = float(np.array(predictions[output_key]).flatten()[0])
-    else:
-        p = float(predictions.flatten()[0])
+    output = next(iter(predictions.values()), None) if isinstance(predictions, dict) else predictions
+    values = np.asarray(output).reshape(-1) if output is not None else np.array([])
+    if values.size == 0:
+        raise HTTPException(status_code=500, detail="AI model returned no prediction.")
+    p = float(values[0])
 
     if not np.isfinite(p) or not 0.0 <= p <= 1.0:
         raise HTTPException(status_code=500, detail="AI model returned an invalid prediction.")
