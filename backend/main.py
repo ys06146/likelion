@@ -327,8 +327,10 @@ async def google_auth(request: Request, db: Session = Depends(get_db)):
     except Exception:
         raise HTTPException(status_code=400, detail="Google authentication failed")
     
-    user_info = token.get('userinfo')
-    email = user_info['email']
+    user_info = token.get('userinfo') or {}
+    email = user_info.get('email')
+    if not email or not user_info.get('email_verified', False):
+        raise HTTPException(status_code=400, detail="Google email is missing or not verified")
 
     user = db.query(User).filter(User.email == email).first()
     if not user:
