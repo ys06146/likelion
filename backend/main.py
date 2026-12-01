@@ -2,6 +2,7 @@ import os
 import io
 import json
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import List, Optional
 
 from fastapi import FastAPI, File, UploadFile, Query, HTTPException, Depends, status, Request
@@ -51,11 +52,11 @@ oauth.register(
 )
 
 os.environ["CUDA_VISIBLE_DEVICES"] = "-1"
-MODEL_PATH = "model_exp03b_saved"
+MODEL_PATH = Path(__file__).resolve().parent / "model_exp03b_saved"
 
 try:
     model = keras.Sequential([
-        keras.layers.TFSMLayer(MODEL_PATH, call_endpoint='serving_default')
+        keras.layers.TFSMLayer(str(MODEL_PATH), call_endpoint='serving_default')
     ])
 except Exception as e:
     print(f"Model Load Failed: {e}")
