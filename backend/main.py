@@ -1,7 +1,7 @@
 import os
 import io
 import json
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 
 from fastapi import FastAPI, File, UploadFile, Query, HTTPException, Depends, status, Request
@@ -15,7 +15,7 @@ from sqlalchemy.orm import sessionmaker, Session, relationship
 import numpy as np
 import tensorflow as tf
 from tensorflow import keras
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel, EmailStr
 
 from google.oauth2 import id_token as google_id_token
@@ -69,7 +69,7 @@ class User(Base):
     __tablename__ = "users"
     id = Column(Integer, primary_key=True, index=True)
     email = Column(String, unique=True, index=True, nullable=False)
-    hashed_password = Column(String, nullable=True) # 구글 유저를 위해 Null 허용
+    hashed_password = Column(String, nullable=True)  # Nullable for Google users
     full_name = Column(String)
     age = Column(Integer, nullable=True)
     gender = Column(String, nullable=True)
@@ -159,6 +159,56 @@ async def get_current_user(token: str = Depends(oauth2_scheme), db: Session = De
 
 # --- 5. AI Image Preprocessing ---
 MEAN, STD = np.array([0.485, 0.456, 0.406]), np.array([0.229, 0.224, 0.225])
+
+ALLOWED_IMAGE_CONTENT_TYPES = {"image/jpeg", "image/jpg", "image/png"}
+ALLOWED_IMAGE_FORMATS = {"JPEG", "PNG"}
+MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024
+MAX_IMAGE_PIXELS = 25_000_000
+
+
+def validate_image_upload(image_bytes: bytes, content_type: Optional[str]) -> None:
+    """Validate an uploaded scan before passing it to the AI model."""
+    if not image_bytes:
+        raise HTTPException(status_code=400, detail="Uploaded image is empty.")
+
+    if len(image_bytes) > MAX_IMAGE_SIZE_BYTES:
+        raise HTTPException(status_code=413, detail="Image must be 10 MB or smaller.")
+
+    normalized_content_type = (content_type or "").split(";", 1)[0].strip().lower()
+    if (
+        normalized_content_type
+        and normalized_content_type != "application/octet-stream"
+        and normalized_content_type not in ALLOWED_IMAGE_CONTENT_TYPES
+    ):
+        raise HTTPException(
+            status_code=415,
+            detail="Only JPEG and PNG images are supported.",
+        )
+
+    try:
+        with Image.open(io.BytesIO(image_bytes)) as img:
+            image_format = (img.format or "").upper()
+            width, height = img.size
+
+            if image_format not in ALLOWED_IMAGE_FORMATS:
+                raise HTTPException(
+                    status_code=415,
+                    detail="Only JPEG and PNG images are supported.",
+                )
+
+            if width <= 0 or height <= 0:
+                raise HTTPException(status_code=400, detail="Image dimensions are invalid.")
+
+            if width * height > MAX_IMAGE_PIXELS:
+                raise HTTPException(status_code=413, detail="Image dimensions are too large.")
+
+            img.verify()
+    except HTTPException:
+        raise
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError):
+        raise HTTPException(status_code=400, detail="Uploaded file is not a valid image.")
+
+
 def preprocess_image(image_bytes):
     img = Image.open(io.BytesIO(image_bytes)).convert("RGB").resize((224, 224))
     x = np.array(img).astype(np.float32) / 255.0
@@ -331,7 +381,8 @@ async def predict_risk(image: UploadFile = File(...), current_user: User = Depen
     if model is None:
         raise HTTPException(status_code=500, detail="AI Model not loaded on server.")
     
-    contents = await image.read()
+    contents = await image.read(MAX_IMAGE_SIZE_BYTES + 1)
+    validate_image_upload(contents, image.content_type)
     x = preprocess_image(contents)
     predictions = model.predict(x, verbose=0)
 
@@ -350,7 +401,9 @@ async def predict_risk(image: UploadFile = File(...), current_user: User = Depen
 
     new_scan = Scan(
         owner_id=current_user.id,
-        date=datetime.now().strftime("%Y-%m-%d %H:%M"),
+        # Store an unambiguous UTC timestamp. The frontend converts this to
+        # the user's device timezone when displaying scan history.
+        date=datetime.now(timezone.utc).isoformat(),
         prob_percent=prob_percent,
         level=level,
         summary=summary,
