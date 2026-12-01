@@ -402,6 +402,9 @@ async def predict_risk(image: UploadFile = File(...), current_user: User = Depen
     else:
         p = float(predictions.flatten()[0])
 
+    if not np.isfinite(p) or not 0.0 <= p <= 1.0:
+        raise HTTPException(status_code=500, detail="AI model returned an invalid prediction.")
+
     prob_percent = round(p * 100, 2)
     level = "Risk" if p >= 0.7 else ("Caution" if p >= 0.3 else "Normal")
     summary = f"{level} Detected"
