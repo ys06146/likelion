@@ -28,7 +28,9 @@ from starlette.middleware.sessions import SessionMiddleware
 # --- 1. Configuration & Security ---
 load_dotenv()
 
-SECRET_KEY = os.getenv("SECRET_KEY", "YOUR_SUPER_SECRET_KEY_FOR_ORAQ") 
+SECRET_KEY = os.getenv("SECRET_KEY")
+if not SECRET_KEY:
+    raise RuntimeError("SECRET_KEY environment variable is required.")
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "360152998799-iud4ufqjuqb5ak9jjl44dl4pm8iki0je.apps.googleusercontent.com")
 GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET")
 
