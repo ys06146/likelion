@@ -73,6 +73,11 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.client.delete(f"/scans/delete/{scan_id}", headers=self.headers).status_code, 200)
         self.assertEqual(self.client.get("/scans/history", headers=self.headers).json()["total_scans"], 0)
 
+    def test_model_input_is_scaled_to_0_1_only(self):
+        x = main.preprocess_image(self.image)
+        self.assertEqual(x.shape, (1, 224, 224, 3))
+        np.testing.assert_allclose(x[0, 0, 0], np.array([180, 140, 130]) / 255, atol=1e-6)
+
     def test_corrupt_empty_and_unsupported_images(self):
         for data in [b"not an image", b""]:
             self.assertEqual(self.upload(data).status_code, 400)

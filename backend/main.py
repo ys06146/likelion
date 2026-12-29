@@ -177,8 +177,6 @@ async def get_current_user(token: str = Depends(oauth2_scheme), db: Session = De
     return user
 
 # --- 5. AI Image Preprocessing ---
-MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
-STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
 def preprocess_image(image_bytes):
     try:
@@ -195,8 +193,9 @@ def preprocess_image(image_bytes):
         raise HTTPException(status_code=413, detail="Image exceeds the 20 megapixel limit.")
     except (UnidentifiedImageError, OSError, ValueError):
         raise HTTPException(status_code=400, detail="The file is not a readable image.")
+    # exp03b scores best on pixels scaled to 0-1, so it was most likely trained that way.
+    # Keep this /255 and do not add ImageNet mean/std: either change distorts its scores.
     x = np.array(img).astype(np.float32) / 255.0
-    x = (x - MEAN) / STD
     return np.expand_dims(x, axis=0)
 
 def infer_probability(contents):
